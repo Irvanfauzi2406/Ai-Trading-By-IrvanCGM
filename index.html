@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>AITRADER — AI Futures & Perp Trading</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --green:#00d97e;--red:#f0524f;--blue:#4da6ff;--gold:#f5a623;--purple:#a78bfa;
+  --bg:#0d1117;--card:#161b22;--card2:#1c2333;
+  --border:rgba(255,255,255,0.08);--dim:rgba(255,255,255,0.05);
+  --text:#e2e8f0;--muted:#8b949e;
+}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:'SF Mono','Fira Code',monospace;font-size:12px;overflow-x:hidden}
+
+/* ── TOPBAR ── */
+.topbar{
+  position:sticky;top:0;z-index:100;
+  background:var(--card);border-bottom:1px solid var(--border);
+  display:flex;align-items:center;gap:12px;padding:8px 16px;flex-wrap:wrap;
+}
+.logo{font-size:15px;font-weight:800;color:var(--blue);letter-spacing:2px;flex-shrink:0}
+.live-dot{width:7px;height:7px;border-radius:50%;background:var(--green);display:inline-block;animation:pulse 1.5s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+.pair-tabs{display:flex;gap:4px;flex-wrap:wrap}
+.pair-tab{padding:4px 10px;border-radius:4px;cursor:pointer;font-size:11px;border:1px solid var(--border);background:transparent;color:var(--muted);font-family:inherit;transition:all .15s}
+.pair-tab.active{background:var(--blue);color:#000;border-color:var(--blue);font-weight:700}
+.topbar-price{font-size:18px;font-weight:800}
+.topbar-change{font-size:11px;padding:2px 8px;border-radius:4px}
+.topbar-right{margin-left:auto;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.btn-ai{padding:5px 12px;border-radius:5px;border:1px solid var(--blue);background:transparent;color:var(--blue);font-family:inherit;font-size:10px;cursor:pointer;font-weight:600;transition:all .15s}
+.btn-ai:hover{background:rgba(77,166,255,.15)}
+.positive{color:var(--green)} .negative{color:var(--red)}
+.bg-pos{background:rgba(0,217,126,.12);color:var(--green)}
+.bg-neg{background:rgba(240,82,79,.12);color:var(--red)}
+
+/* ── MAIN LAYOUT ── */
+.layout{display:grid;grid-template-columns:1fr 260px 220px;height:calc(100vh - 45px);min-height:520px}
+@media(max-width:900px){.layout{grid-template-columns:1fr;height:auto}}
+
+/* ── CHART AREA ── */
+.chart-area{border-right:1px solid var(--border);padding:12px;display:flex;flex-direction:column;min-height:300px}
+.chart-controls{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap;align-items:center}
+.tf-btn{padding:3px 8px;border-radius:3px;cursor:pointer;background:transparent;color:var(--muted);border:1px solid var(--border);font-size:10px;font-family:inherit;transition:all .15s}
+.tf-btn.active{background:var(--dim);color:var(--text);border-color:rgba(255,255,255,.2)}
+.chart-wrap{flex:1;position:relative;min-height:260px}
+.chart-wrap canvas{position:absolute;inset:0;width:100%!important;height:100%!important}
+.chart-stat{display:flex;gap:16px;margin-top:8px;font-size:10px;color:var(--muted);flex-wrap:wrap}
+.cs-item span{color:var(--text)}
+
+/* ── ORDER BOOK ── */
+.orderbook{border-right:1px solid var(--border);padding:10px;display:flex;flex-direction:column;overflow:hidden}
+@media(max-width:900px){.orderbook{display:none}}
+.ob-title{font-size:10px;color:var(--muted);margin-bottom:8px;letter-spacing:.5px;text-transform:uppercase}
+.ob-header{display:grid;grid-template-columns:1fr 1fr 1fr;color:var(--muted);font-size:9px;margin-bottom:4px;padding:0 2px}
+.ob-row{display:grid;grid-template-columns:1fr 1fr 1fr;padding:2px 2px;position:relative;cursor:default;font-size:9px}
+.ob-row:hover{background:var(--dim)}
+.ob-bar{position:absolute;top:0;bottom:0;right:0;opacity:.1;pointer-events:none}
+.ob-bar.ask{background:var(--red)} .ob-bar.bid{background:var(--green)}
+.spread-row{text-align:center;color:var(--gold);padding:4px 0;font-size:9px;border-top:1px solid var(--border);border-bottom:1px solid var(--border);margin:4px 0}
+
+/* ── ORDER PANEL ── */
+.order-panel{padding:12px;display:flex;flex-direction:column;gap:9px;overflow-y:auto}
+@media(max-width:900px){.order-panel{border-top:1px solid var(--border)}}
+.op-title{font-size:10px;color:var(--muted);letter-spacing:.5px;text-transform:uppercase}
+.side-toggle{display:grid;grid-template-columns:1fr 1fr;border-radius:6px;overflow:hidden;border:1px solid var(--border)}
+.side-btn{padding:8px;text-align:center;cursor:pointer;font-size:11px;font-weight:800;font-family:inherit;border:none;transition:all .15s}
+.side-btn.buy{background:var(--green);color:#000}
+.side-btn.sell{background:var(--red);color:#fff}
+.side-btn.inactive{background:var(--dim);color:var(--muted)}
+.field-label{font-size:9px;color:var(--muted);margin-bottom:3px;display:flex;justify-content:space-between}
+.field-input{width:100%;padding:6px 8px;background:var(--dim);border:1px solid var(--border);border-radius:4px;color:var(--text);font-family:inherit;font-size:11px;outline:none;transition:border-color .15s}
+.field-input:focus{border-color:rgba(77,166,255,.5)}
+.lev-slider{width:100%;accent-color:var(--blue);cursor:pointer}
+.order-summary{background:var(--dim);border-radius:6px;padding:8px 10px;font-size:9px}
+.os-row{display:flex;justify-content:space-between;padding:2px 0}
+.os-label{color:var(--muted)}
+.submit-btn{width:100%;padding:10px;border-radius:6px;border:none;font-family:inherit;font-size:12px;font-weight:800;cursor:pointer;transition:all .15s;letter-spacing:.5px}
+.submit-btn:active{transform:scale(.98)}
+.btn-ai-small{width:100%;padding:6px;border-radius:4px;border:1px solid var(--border);background:transparent;color:var(--muted);font-family:inherit;font-size:9px;cursor:pointer;transition:all .15s}
+.btn-ai-small:hover{border-color:var(--blue);color:var(--blue)}
+
+/* ── AI PANEL ── */
+.ai-panel{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--border)}
+@media(max-width:900px){.ai-panel{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:500px){.ai-panel{grid-template-columns:1fr}}
+.ai-card{padding:14px 16px;border-right:1px solid var(--border)}
+.ai-card:last-child{border-right:none}
+.ai-card-title{font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px}
+.ai-signal{font-size:14px;font-weight:800;margin-bottom:4px}
+.signal-bar{height:4px;border-radius:2px;background:var(--dim);margin-bottom:6px;overflow:hidden}
+.signal-fill{height:100%;border-radius:2px;transition:width .5s}
+.ai-row{display:flex;justify-content:space-between;color:var(--muted);font-size:9px;margin-bottom:2px}
+.ai-val{color:var(--text)}
+
+/* ── POSITIONS ── */
+.positions-area{border-top:1px solid var(--border);padding:10px 16px;overflow-x:auto}
+.pos-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;gap:8px}
+.pos-title{font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+.pos-table{width:100%;border-collapse:collapse;min-width:600px}
+.pos-table th{text-align:left;color:var(--muted);font-size:9px;text-transform:uppercase;padding:4px 8px;border-bottom:1px solid var(--border);white-space:nowrap}
+.pos-table td{padding:5px 8px;font-size:10px;border-bottom:1px solid rgba(255,255,255,.03);white-space:nowrap}
+.close-btn{padding:2px 8px;border-radius:3px;font-family:inherit;font-size:9px;border:1px solid var(--border);background:transparent;color:var(--red);cursor:pointer;transition:all .15s}
+.close-btn:hover{background:rgba(240,82,79,.1)}
+.tag{padding:1px 6px;border-radius:3px;font-size:9px;font-weight:700}
+.pos-footer{margin-top:8px;display:flex;gap:20px;font-size:9px;flex-wrap:wrap}
+.pf-item{color:var(--muted)}
+.pf-val{color:var(--text);font-weight:700}
+
+/* ── TOAST ── */
+.toast{position:fixed;bottom:20px;right:20px;background:var(--card2);border:1px solid var(--border);padding:10px 16px;border-radius:8px;font-size:11px;z-index:9999;transform:translateX(120%);opacity:0;transition:all .3s;max-width:280px;line-height:1.5}
+.toast.show{transform:translateX(0);opacity:1}
+.toast.success{border-color:var(--green)}
+.toast.error{border-color:var(--red)}
+
+/* ── AI MODAL ── */
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:200;display:none;align-items:center;justify-content:center;padding:16px}
+.modal-bg.open{display:flex}
+.modal{background:var(--card);border:1px solid var(--border);border-radius:12px;width:100%;max-width:520px;max-height:80vh;display:flex;flex-direction:column;overflow:hidden}
+.modal-head{padding:16px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+.modal-title{font-size:14px;font-weight:700;color:var(--blue)}
+.modal-close{background:transparent;border:none;color:var(--muted);font-size:18px;cursor:pointer;padding:0 4px;font-family:inherit}
+.modal-body{padding:16px 20px;overflow-y:auto;flex:1;font-size:11px;line-height:1.8;color:var(--text)}
+.modal-input-area{padding:12px 16px;border-top:1px solid var(--border);display:flex;gap:8px}
+.modal-input{flex:1;padding:8px 12px;background:var(--dim);border:1px solid var(--border);border-radius:6px;color:var(--text);font-family:inherit;font-size:11px;outline:none}
+.modal-input:focus{border-color:rgba(77,166,255,.5)}
+.modal-send{padding:8px 14px;border-radius:6px;background:var(--blue);border:none;color:#000;font-family:inherit;font-size:11px;font-weight:700;cursor:pointer}
+.msg{margin-bottom:12px;padding:8px 12px;border-radius:8px;max-width:90%}
+.msg.user{background:rgba(77,166,255,.1);border:1px solid rgba(77,166,255,.2);margin-left:auto;text-align:right}
+.msg.ai{background:var(--dim);border:1px solid var(--border)}
+.msg-label{font-size:8px;color:var(--muted);margin-bottom:3px}
+.typing{display:flex;gap:4px;padding:4px 0}
+.dot{width:5px;height:5px;border-radius:50%;background:var(--muted);animation:bounce .8s infinite}
+.dot:nth-child(2){animation-delay:.15s}
+.dot:nth-child(3){animation-delay:.3s}
+@keyframes bounce{0%,80%,100%{transform:translateY(0)}40%{transform:translateY(-6px)}}
+
+/* ── SCROLLBAR ── */
+::-webkit-scrollbar{width:4px;height:4px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:rgba(255,255,255,.1);border-radius:2px}
+</style>
+</head>
+<body>
+
+<!-- TOPBAR -->
+<div class="topbar">
+  <span class="logo">AITRADER</span>
+  <span class="live-dot"></span>
+  <div class="pair-tabs">
+    <button class="pair-tab active" onclick="switchPair('BTC/USDT',this)">BTC/USDT</button>
+    <button class="pair-tab" onclick="switchPair('ETH/USDT',this)">ETH/USDT</button>
+    <button class="pair-tab" onclick="switchPair('SOL/USDT',this)">SOL/USDT</button>
+    <button class="pair-tab" onclick="switchPair('BNB/USDT',this)">BNB/USDT</button>
+    <button class="pair-tab" onclick="switchPair('XRP/USDT',this)">XRP/USDT</button>
+  </div>
+  <span class="topbar-price" id="live-price">$84,321</span>
+  <span class="topbar-change bg-pos" id="live-change">+2.14%</span>
+  <div class="topbar-right">
+    <span style="color:var(--muted);font-size:10px">Vol 24h: <span style="color:var(--text)" id="vol24h">$18.4B</span></span>
+    <button class="btn-ai" onclick="openModal('Berikan analisis mendalam BTC/USDT futures saat ini termasuk sinyal teknikal, on-chain data, dan rekomendasi trading.')">Analisis AI 🤖</button>
+  </div>
+</div>
+
+<!-- MAIN -->
+<div class="layout">
+
+  <!-- CHART -->
+  <div class="chart-area">
+    <div class="chart-controls">
+      <button class="tf-btn" onclick="setTF(this,'1m')">1m</button>
+      <button class="tf-btn" onclick="setTF(this,'5m')">5m</button>
+      <button class="tf-btn active" onclick="setTF(this,'15m')">15m</button>
+      <button class="tf-btn" onclick="setTF(this,'1h')">1h</button>
+      <button class="tf-btn" onclick="setTF(this,'4h')">4h</button>
+      <button class="tf-btn" onclick="setTF(this,'1d')">1d</button>
+      <div style="margin-left:auto;display:flex;gap:10px;font-size:9px;color:var(--muted);align-items:center">
+        <span>MA20 <span style="color:#4da6ff">━</span></span>
+        <span>BB <span style="color:#f5a623">━</span></span>
+        <span id="chart-rsi" style="color:var(--text)">RSI: 62.4</span>
+      </div>
+    </div>
+    <div class="chart-wrap"><canvas id="priceChart"></canvas></div>
+    <div class="chart-stat">
+      <div class="cs-item">High: <span id="stat-high">$85,210</span></div>
+      <div class="cs-item">Low: <span id="stat-low">$83,190</span></div>
+      <div class="cs-item">Open: <span id="stat-open">$83,450</span></div>
+      <div class="cs-item">Funding: <span id="stat-fund" class="positive">+0.012%</span></div>
+      <div class="cs-item">OI: <span id="stat-oi">$2.96B</span></div>
+    </div>
+  </div>
+
+  <!-- ORDER BOOK -->
+  <div class="orderbook">
+    <div class="ob-title">Order Book</div>
+    <div class="ob-header"><span>Harga</span><span style="text-align:right">Size</span><span style="text-align:right">Total</span></div>
+    <div id="asks"></div>
+    <div class="spread-row" id="spread-row">Spread: $12.50 · 0.015%</div>
+    <div id="bids"></div>
+  </div>
+
+  <!-- ORDER PANEL -->
+  <div class="order-panel">
+    <div class="op-title">Buka Posisi</div>
+    <div class="side-toggle">
+      <button class="side-btn buy" id="buy-btn" onclick="setSide('buy')">LONG</button>
+      <button class="side-btn inactive" id="sell-btn" onclick="setSide('sell')">SHORT</button>
+    </div>
+    <div>
+      <div class="field-label">Jenis Order</div>
+      <select class="field-input" id="order-type" onchange="toggleLimitField()">
+        <option>Market</option>
+        <option>Limit</option>
+        <option>Stop Market</option>
+      </select>
+    </div>
+    <div id="limit-price-wrap" style="display:none">
+      <div class="field-label">Harga Limit</div>
+      <input class="field-input" type="number" id="limit-price" placeholder="Masukkan harga"/>
+    </div>
+    <div>
+      <div class="field-label">Ukuran (USDT)</div>
+      <input class="field-input" type="number" id="size-input" value="500" oninput="recalc()"/>
+    </div>
+    <div>
+      <div class="field-label">
+        <span>Leverage</span>
+        <span id="lev-val" style="color:var(--blue);font-weight:700">10x</span>
+      </div>
+      <input class="lev-slider" type="range" min="1" max="100" value="10" id="lev-input" oninput="document.getElementById('lev-val').textContent=this.value+'x';recalc()"/>
+      <div style="display:flex;justify-content:space-between;color:var(--muted);font-size:8px;margin-top:2px">
+        <span>1x</span><span>25x</span><span>50x</span><span>100x</span>
+      </div>
+    </div>
+    <div class="order-summary">
+      <div class="os-row"><span class="os-label">Margin</span><span id="margin-req">$50.00</span></div>
+      <div class="os-row"><span class="os-label">Liq. Price</span><span id="liq-price" style="color:var(--red)">—</span></div>
+      <div class="os-row"><span class="os-label">Notional</span><span id="notional">$5,000</span></div>
+      <div class="os-row"><span class="os-label">Trading Fee</span><span>$0.036</span></div>
+    </div>
+    <button class="submit-btn" id="submit-btn" onclick="placeOrder()" style="background:var(--green);color:#000">OPEN LONG</button>
+    <button class="btn-ai-small" onclick="openModal('Berikan rekomendasi take profit, stop loss, dan ukuran posisi optimal untuk trading '+currentPair+' futures saat ini.')">🤖 Tanya AI: TP/SL Optimal</button>
+    <button class="btn-ai-small" onclick="openModal('Analisis risiko dan probabilitas likuidasi jika saya membuka posisi '+document.getElementById(\'buy-btn\').classList.contains(\'buy\')?\'LONG\':\'SHORT\'+\' '+currentPair+\' dengan leverage \'+document.getElementById(\'lev-input\').value+\'x.\')">🤖 Analisis Risiko AI</button>
+  </div>
+</div>
+
+<!-- AI SIGNALS -->
+<div class="ai-panel">
+  <div class="ai-card">
+    <div class="ai-card-title">Sinyal AI</div>
+    <div class="ai-signal positive" id="ai-sig">STRONG BUY</div>
+    <div class="signal-bar"><div class="signal-fill" id="ai-sig-bar" style="width:82%;background:var(--green)"></div></div>
+    <div class="ai-row"><span>Confidence</span><span class="ai-val positive" id="ai-conf">82%</span></div>
+    <div class="ai-row"><span>Horizon</span><span class="ai-val">4–8 jam</span></div>
+    <div class="ai-row"><span>Model</span><span class="ai-val">LSTM-v2</span></div>
+  </div>
+  <div class="ai-card">
+    <div class="ai-card-title">Sentimen Pasar</div>
+    <div class="ai-signal" style="color:var(--gold)" id="sent-txt">GREED 74</div>
+    <div class="signal-bar"><div class="signal-fill" id="sent-bar" style="width:74%;background:var(--gold)"></div></div>
+    <div class="ai-row"><span>Fear & Greed</span><span class="ai-val" style="color:var(--gold)">Greed</span></div>
+    <div class="ai-row"><span>Funding Rate</span><span class="ai-val positive" id="fund-rate">+0.012%</span></div>
+    <div class="ai-row"><span>OI Change</span><span class="ai-val positive">+3.2%</span></div>
+  </div>
+  <div class="ai-card">
+    <div class="ai-card-title">Teknikal</div>
+    <div class="ai-signal positive">BULLISH</div>
+    <div class="signal-bar"><div class="signal-fill" style="width:70%;background:var(--blue)"></div></div>
+    <div class="ai-row"><span>RSI (14)</span><span class="ai-val" id="rsi-val">62.4</span></div>
+    <div class="ai-row"><span>MACD</span><span class="ai-val positive">+124.5</span></div>
+    <div class="ai-row"><span>BB Width</span><span class="ai-val">Menyempit</span></div>
+  </div>
+  <div class="ai-card">
+    <div class="ai-card-title">Manajemen Risiko</div>
+    <div class="ai-signal" style="color:var(--gold)">MEDIUM</div>
+    <div class="signal-bar"><div class="signal-fill" style="width:45%;background:var(--gold)"></div></div>
+    <div class="ai-row"><span>Saran TP</span><span class="ai-val" id="ai-tp">$87,500</span></div>
+    <div class="ai-row"><span>Saran SL</span><span class="ai-val negative" id="ai-sl">$82,100</span></div>
+    <div class="ai-row"><span>R:R Ratio</span><span class="ai-val positive">1 : 2.8</span></div>
+  </div>
+</div>
+
+<!-- POSITIONS -->
+<div class="positions-area">
+  <div class="pos-header">
+    <div class="pos-title">Posisi Terbuka</div>
+    <div style="display:flex;gap:10px;font-size:9px;color:var(--muted)">
+      <span>Total PnL: <span class="positive" id="total-pnl" style="font-weight:700">+$58.55</span></span>
+      <span>Saldo: <span id="balance" style="color:var(--text);font-weight:700">$4,373.75</span></span>
+      <span>Margin: <span id="used-margin" style="color:var(--gold);font-weight:700">$415.75</span></span>
+    </div>
+  </div>
+  <div style="overflow-x:auto">
+    <table class="pos-table">
+      <thead>
+        <tr>
+          <th>Pair</th><th>Arah</th><th>Ukuran</th><th>Entry</th><th>Mark</th>
+          <th>Lev</th><th>Margin</th><th>PnL</th><th>Liq. Price</th><th>Aksi</th>
+        </tr>
+      </thead>
+      <tbody id="pos-tbody">
+        <tr>
+          <td>BTC/USDT</td>
+          <td><span class="tag bg-pos">LONG</span></td>
+          <td>0.05 BTC</td><td>$83,150</td>
+          <td id="mp1">$84,321</td><td>10x</td><td>$415.75</td>
+          <td class="positive" id="pnl1">+$58.55</td>
+          <td style="color:var(--red)">$75,835</td>
+          <td><button class="close-btn" onclick="closePos(this,'BTC/USDT','+$58.55')">Tutup</button></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- AI MODAL -->
+<div class="modal-bg" id="modal-bg" onclick="if(event.target===this)closeModal()">
+  <div class="modal">
+    <div class="modal-head">
+      <span class="modal-title">🤖 AI Trading Assistant</span>
+      <button class="modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="modal-body" id="modal-body">
+      <div class="msg ai">
+        <div class="msg-label">AITRADER BOT</div>
+        Halo! Saya asisten trading AI Anda. Tanyakan apa saja tentang pasar, analisis teknikal, manajemen risiko, atau strategi trading.
+      </div>
+    </div>
+    <div class="modal-input-area">
+      <input class="modal-input" id="modal-input" placeholder="Tanya tentang pasar..." onkeydown="if(event.key==='Enter')sendChat()"/>
+      <button class="modal-send" onclick="sendChat()">Kirim</button>
+    </div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast"></div>
+
+<script>
+// ─── STATE ───
+const PAIRS = {
+  'BTC/USDT':{price:84321,change:2.14,base:84000,vol:'$18.4B',tp:'$87,500',sl:'$82,100'},
+  'ETH/USDT':{price:2089,change:-0.82,base:2080,vol:'$6.2B',tp:'$2,280',sl:'$1,980'},
+  'SOL/USDT':{price:132.45,change:4.21,base:130,vol:'$2.1B',tp:'$145',sl:'$125'},
+  'BNB/USDT':{price:585.30,change:1.05,base:580,vol:'$890M',tp:'$620',sl:'$560'},
+  'XRP/USDT':{price:0.5812,change:-1.34,base:0.58,vol:'$3.4B',tp:'$0.65',sl:'$0.55'}
+};
+let currentPair = 'BTC/USDT';
+let currentSide = 'buy';
+let chartInstance = null;
+let positions = [
+  {id:1,pair:'BTC/USDT',side:'LONG',size:'0.05 BTC',entry:83150,qty:0.05,lev:10,margin:415.75,liq:75835}
+];
+
+// ─── PAIR SWITCH ───
+function switchPair(pair,btn){
+  currentPair = pair;
+  document.querySelectorAll('.pair-tab').forEach(t=>t.classList.remove('active'));
+  btn.classList.add('active');
+  updateTopbar();
+  generateChart();
+  generateOB();
+  updateAIPanel();
+}
+function updateTopbar(){
+  const d=PAIRS[currentPair];
+  document.getElementById('live-price').textContent='$'+d.price.toLocaleString('en-US',{minimumFractionDigits:currentPair.includes('XRP')?4:2});
+  const el=document.getElementById('live-change');
+  el.textContent=(d.change>0?'+':'')+d.change.toFixed(2)+'%';
+  el.className='topbar-change '+(d.change>0?'bg-pos':'bg-neg');
+  document.getElementById('vol24h').textContent=d.vol;
+  recalc();
+}
+function updateAIPanel(){
+  const d=PAIRS[currentPair];
+  document.getElementById('ai-tp').textContent=d.tp;
+  document.getElementById('ai-sl').textContent=d.sl;
+}
+
+// ─── SIDE TOGGLE ───
+function setSide(side){
+  currentSide=side;
+  const bb=document.getElementById('buy-btn'),sb=document.getElementById('sell-btn'),btn=document.getElementById('submit-btn');
+  if(side==='buy'){
+    bb.className='side-btn buy'; sb.className='side-btn inactive';
+    btn.style.background='var(--green)'; btn.style.color='#000'; btn.textContent='OPEN LONG';
+  } else {
+    sb.className='side-btn sell'; bb.className='side-btn inactive';
+    btn.style.background='var(--red)'; btn.style.color='#fff'; btn.textContent='OPEN SHORT';
+  }
+  recalc();
+}
+
+// ─── ORDER CALC ───
+function recalc(){
+  const lev=parseInt(document.getElementById('lev-input').value)||1;
+  const size=parseFloat(document.getElementById('size-input').value)||0;
+  const p=PAIRS[currentPair].price;
+  const margin=(size/lev).toFixed(2);
+  const notional=size.toFixed(2);
+  const liqPct=1/lev*0.9;
+  const liqPrice=currentSide==='buy'?Math.round(p*(1-liqPct)):Math.round(p*(1+liqPct));
+  document.getElementById('margin-req').textContent='$'+margin;
+  document.getElementById('liq-price').textContent='$'+liqPrice.toLocaleString();
+  document.getElementById('notional').textContent='$'+parseFloat(notional).toLocaleString();
+}
+function toggleLimitField(){
+  const v=document.getElementById('order-type').value;
+  document.getElementById('limit-price-wrap').style.display=v==='Limit'?'block':'none';
+}
+
+// ─── PLACE ORDER ───
+function placeOrder(){
+  const size=document.getElementById('size-input').value;
+  const lev=document.getElementById('lev-input').value;
+  const type=document.getElementById('order-type').value;
+  const side=currentSide==='buy'?'LONG':'SHORT';
+  const p=PAIRS[currentPair].price;
+  const margin=(parseFloat(size)/parseInt(lev)).toFixed(2);
+  // Add to positions
+  const newPos={id:Date.now(),pair:currentPair,side,size:size+' USDT',entry:p,qty:parseFloat(size)/p,lev:parseInt(lev),margin:parseFloat(margin),liq:currentSide==='buy'?Math.round(p*0.91):Math.round(p*1.09)};
+  positions.push(newPos);
+  renderPositions();
+  showToast('✅ '+side+' '+type+' '+currentPair+' $'+size+' @'+lev+'x — Order berhasil!','success');
+}
+
+// ─── POSITIONS ───
+function renderPositions(){
+  const tbody=document.getElementById('pos-tbody');
+  tbody.innerHTML='';
+  let totalPnl=0,totalMargin=0;
+  positions.forEach(pos=>{
+    const curPrice=PAIRS[pos.pair]?PAIRS[pos.pair].price:pos.entry;
+    const pnl=pos.side==='LONG'?(curPrice-pos.entry)*pos.qty:(pos.entry-curPrice)*pos.qty;
+    totalPnl+=pnl; totalMargin+=pos.margin;
+    const pnlStr=(pnl>=0?'+':'')+' $'+Math.abs(pnl).toFixed(2);
+    tbody.innerHTML+=`<tr>
+      <td>${pos.pair}</td>
+      <td><span class="tag ${pos.side==='LONG'?'bg-pos':'bg-neg'}">${pos.side}</span></td>
+      <td>${pos.size}</td>
+      <td>$${pos.entry.toLocaleString()}</td>
+      <td>$${curPrice.toLocaleString()}</td>
+      <td>${pos.lev}x</td>
+      <td>$${pos.margin.toFixed(2)}</td>
+      <td class="${pnl>=0?'positive':'negative'}">${pnlStr}</td>
+      <td style="color:var(--red)">$${pos.liq.toLocaleString()}</td>
+      <td><button class="close-btn" onclick="closePosById(${pos.id},'${pnlStr}')">Tutup</button></td>
+    </tr>`;
+  });
+  document.getElementById('total-pnl').textContent=(totalPnl>=0?'+':'')+' $'+Math.abs(totalPnl).toFixed(2);
+  document.getElementById('total-pnl').className=totalPnl>=0?'positive':'negative';
+  document.getElementById('used-margin').textContent='$'+totalMargin.toFixed(2);
+}
+function closePosById(id,pnl){
+  positions=positions.filter(p=>p.id!==id);
+  renderPositions();
+  showToast('🔒 Posisi ditutup — PnL: '+pnl,'success');
+}
+function closePos(btn,pair,pnl){
+  btn.closest('tr').remove();
+  showToast('🔒 Posisi '+pair+' ditutup — PnL: '+pnl,'success');
+}
+
+// ─── ORDER BOOK ───
+function generateOB(){
+  const price=PAIRS[currentPair].price;
+  const isSmall=price<10;
+  const step=isSmall?0.0005:price*0.00003;
+  let askHTML='',bidHTML='',askTotal=0,bidTotal=0;
+  const maxS=isSmall?50000:8;
+  for(let i=7;i>=0;i--){
+    const p=isSmall?(price+(i+1)*step).toFixed(4):(price+(i+1)*step).toFixed(1);
+    const s=(Math.random()*maxS+0.05).toFixed(isSmall?0:3);
+    askTotal+=parseFloat(s);
+    const pct=Math.min((parseFloat(s)/maxS*100),100).toFixed(0);
+    askHTML+=`<div class="ob-row"><span style="color:var(--red)">${p}</span><span style="text-align:right">${parseFloat(s).toFixed(isSmall?0:3)}</span><span style="text-align:right">${askTotal.toFixed(isSmall?0:3)}</span><div class="ob-bar ask" style="width:${pct}%"></div></div>`;
+  }
+  for(let i=0;i<8;i++){
+    const p=isSmall?(price-(i+1)*step).toFixed(4):(price-(i+1)*step).toFixed(1);
+    const s=(Math.random()*maxS+0.05).toFixed(isSmall?0:3);
+    bidTotal+=parseFloat(s);
+    const pct=Math.min((parseFloat(s)/maxS*100),100).toFixed(0);
+    bidHTML+=`<div class="ob-row"><span style="color:var(--green)">${p}</span><span style="text-align:right">${parseFloat(s).toFixed(isSmall?0:3)}</span><span style="text-align:right">${bidTotal.toFixed(isSmall?0:3)}</span><div class="ob-bar bid" style="width:${pct}%"></div></div>`;
+  }
+  document.getElementById('asks').innerHTML=askHTML;
+  document.getElementById('bids').innerHTML=bidHTML;
+  const spread=(step*1.5).toFixed(isSmall?4:1);
+  document.getElementById('spread-row').textContent='Spread: '+spread+' · '+(step/price*150).toFixed(3)+'%';
+}
+
+// ─── CHART ───
+function generateChart(){
+  const base=PAIRS[currentPair].base;
+  const labels=[],prices=[],ma=[],bbUp=[],bbDn=[];
+  let p=base*(0.97+Math.random()*0.02);
+  let high=p,low=p;
+  for(let i=0;i<60;i++){
+    p+=((Math.random()-0.485)*base*0.004);
+    if(p<base*0.92)p=base*0.92;
+    prices.push(parseFloat(p.toFixed(2)));
+    labels.push('');
+    if(p>high)high=p; if(p<low)low=p;
+  }
+  // stats
+  document.getElementById('stat-high').textContent='$'+Math.round(high).toLocaleString();
+  document.getElementById('stat-low').textContent='$'+Math.round(low).toLocaleString();
+  document.getElementById('stat-open').textContent='$'+Math.round(prices[0]).toLocaleString();
+  const rsi=(45+Math.random()*30).toFixed(1);
+  document.getElementById('chart-rsi').textContent='RSI: '+rsi;
+  document.getElementById('rsi-val').textContent=rsi;
+
+  for(let i=0;i<60;i++){
+    if(i<20){ma.push(null);bbUp.push(null);bbDn.push(null);continue;}
+    const sl=prices.slice(i-20,i);
+    const avg=sl.reduce((a,b)=>a+b,0)/20;
+    const std=Math.sqrt(sl.reduce((a,b)=>a+(b-avg)**2,0)/20);
+    ma.push(parseFloat(avg.toFixed(2)));
+    bbUp.push(parseFloat((avg+std*2).toFixed(2)));
+    bbDn.push(parseFloat((avg-std*2).toFixed(2)));
+  }
+  const ctx=document.getElementById('priceChart').getContext('2d');
+  if(chartInstance)chartInstance.destroy();
+  const grad=ctx.createLinearGradient(0,0,0,280);
+  grad.addColorStop(0,'rgba(77,166,255,0.18)');
+  grad.addColorStop(1,'rgba(77,166,255,0)');
+  chartInstance=new Chart(ctx,{
+    type:'line',
+    data:{labels,datasets:[
+      {data:prices,borderColor:'#4da6ff',borderWidth:1.5,pointRadius:0,tension:.35,fill:true,backgroundColor:grad},
+      {data:ma,borderColor:'rgba(77,166,255,0.5)',borderWidth:1,pointRadius:0,borderDash:[5,4]},
+      {data:bbUp,borderColor:'rgba(245,166,35,0.6)',borderWidth:1,pointRadius:0,borderDash:[2,4]},
+      {data:bbDn,borderColor:'rgba(245,166,35,0.6)',borderWidth:1,pointRadius:0,borderDash:[2,4]},
+    ]},
+    options:{
+      responsive:true,maintainAspectRatio:false,animation:{duration:400},
+      plugins:{legend:{display:false},tooltip:{
+        backgroundColor:'#1c2333',borderColor:'#30363d',borderWidth:1,
+        titleColor:'#e2e8f0',bodyColor:'#8b949e',padding:8,
+        callbacks:{label:c=>' $'+c.parsed.y.toLocaleString('en-US',{minimumFractionDigits:2})}
+      }},
+      scales:{
+        x:{display:false},
+        y:{position:'right',grid:{color:'rgba(255,255,255,0.04)'},
+          ticks:{color:'#8b949e',font:{size:9,family:'SF Mono,monospace'},
+            callback:v=>{
+              if(v>=1000)return '$'+Math.round(v/1000)+'K';
+              if(v<1)return '$'+v.toFixed(4);
+              return '$'+v.toFixed(2);
+            }}}
+      }
+    }
+  });
+}
+
+// ─── LIVE TICKER ───
+let tickCount=0;
+setInterval(()=>{
+  tickCount++;
+  Object.keys(PAIRS).forEach(pair=>{
+    const d=PAIRS[pair];
+    d.price+=((Math.random()-0.489)*d.base*0.0003);
+    if(d.price<d.base*0.9)d.price=d.base*0.9;
+    d.change+=((Math.random()-0.5)*0.04);
+  });
+  updateTopbar();
+  if(tickCount%3===0){generateOB();}
+  // update mark prices in positions table
+  renderPositions();
+},1000);
+
+// ─── TOAST ───
+function showToast(msg,type=''){
+  const t=document.getElementById('toast');
+  t.textContent=msg; t.className='toast '+(type||'');
+  t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'),3500);
+}
+
+// ─── AI MODAL ───
+const ANTHROPIC_MODEL = 'claude-sonnet-4-20250514';
+let chatHistory = [];
+
+function openModal(prefill=''){
+  document.getElementById('modal-bg').classList.add('open');
+  if(prefill){
+    document.getElementById('modal-input').value=prefill;
+    setTimeout(sendChat,200);
+  } else {
+    document.getElementById('modal-input').focus();
+  }
+}
+function closeModal(){
+  document.getElementById('modal-bg').classList.remove('open');
+}
+function appendMsg(role,text){
+  const body=document.getElementById('modal-body');
+  const div=document.createElement('div');
+  div.className='msg '+(role==='user'?'user':'ai');
+  div.innerHTML=`<div class="msg-label">${role==='user'?'ANDA':'AITRADER BOT'}</div>${text.replace(/\n/g,'<br/>')}`;
+  body.appendChild(div);
+  body.scrollTop=body.scrollHeight;
+}
+function showTyping(){
+  const body=document.getElementById('modal-body');
+  const div=document.createElement('div');
+  div.className='msg ai'; div.id='typing-indicator';
+  div.innerHTML='<div class="msg-label">AITRADER BOT</div><div class="typing"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>';
+  body.appendChild(div);
+  body.scrollTop=body.scrollHeight;
+}
+function removeTyping(){
+  const t=document.getElementById('typing-indicator');
+  if(t)t.remove();
+}
+
+async function sendChat(){
+  const input=document.getElementById('modal-input');
+  const text=input.value.trim();
+  if(!text)return;
+  input.value='';
+  const d=PAIRS[currentPair];
+  const systemPrompt=`Kamu adalah AI trading assistant untuk platform AITRADER. Jawab dalam Bahasa Indonesia. Berikan analisis yang akurat, informatif, dan to-the-point. 
+
+Data pasar saat ini:
+- Pair aktif: ${currentPair}
+- Harga: $${d.price.toFixed(2)}
+- Perubahan 24h: ${d.change.toFixed(2)}%
+- Volume: ${d.vol}
+- Saran TP AI: ${d.tp}
+- Saran SL AI: ${d.sl}
+- Leverage dipilih: ${document.getElementById('lev-input').value}x
+- Sisi: ${currentSide==='buy'?'LONG':'SHORT'}
+
+Berikan analisis singkat, jelas, dan actionable. Gunakan angka nyata. Format rapi tapi tanpa markdown berlebihan.`;
+
+  chatHistory.push({role:'user',content:text});
+  appendMsg('user',text);
+  showTyping();
+
+  try{
+    const resp=await fetch('https://api.anthropic.com/v1/messages',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({
+        model:ANTHROPIC_MODEL,
+        max_tokens:1000,
+        system:systemPrompt,
+        messages:chatHistory
+      })
+    });
+    const data=await resp.json();
+    removeTyping();
+    if(data.content&&data.content[0]){
+      const reply=data.content[0].text;
+      chatHistory.push({role:'assistant',content:reply});
+      appendMsg('ai',reply);
+    } else {
+      appendMsg('ai','Maaf, terjadi kesalahan. Pastikan API Key Anthropic sudah dikonfigurasi dengan benar.');
+    }
+  }catch(e){
+    removeTyping();
+    appendMsg('ai','⚠️ Tidak dapat terhubung ke AI. Periksa koneksi internet atau konfigurasi API key Anda.');
+  }
+}
+
+// ─── INIT ───
+recalc();
+generateChart();
+generateOB();
+</script>
+</body>
+</html>
